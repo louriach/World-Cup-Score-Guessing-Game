@@ -11,18 +11,27 @@ abstract class PushNotificationService {
   /// Call once after the router is created so notification taps can navigate.
   static void setRouter(GoRouter router) => _router = router;
 
+  static bool _initialized = false;
+
   static Future<void> initialize() async {
     final messaging = FirebaseMessaging.instance;
 
+    // Request permission if not yet determined; on iOS this shows the system
+    // prompt once. If already granted or denied, it returns the current status.
     final settings = await messaging.requestPermission(
       alert: true,
       badge: true,
       sound: true,
     );
 
-    if (settings.authorizationStatus == AuthorizationStatus.authorized) {
+    if (settings.authorizationStatus == AuthorizationStatus.authorized ||
+        settings.authorizationStatus == AuthorizationStatus.provisional) {
       await _registerToken(messaging);
     }
+
+    // Only attach listeners once to avoid duplicate handlers across re-logins.
+    if (_initialized) return;
+    _initialized = true;
 
     FirebaseMessaging.instance.onTokenRefresh.listen(_saveToken);
 

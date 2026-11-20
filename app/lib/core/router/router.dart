@@ -1,11 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../notifications/push_notification_service.dart';
 import '../../features/auth/presentation/onboarding_screen.dart';
 import '../../features/auth/presentation/sign_in_screen.dart';
 import '../../features/home/presentation/home_screen.dart';
@@ -27,7 +29,18 @@ class _AuthChangeNotifier extends ChangeNotifier {
   late final StreamSubscription<AuthState> _sub;
 
   _AuthChangeNotifier(Stream<AuthState> stream) {
-    _sub = stream.listen((_) => notifyListeners());
+    _sub = stream.listen((authState) {
+      // Register push token whenever the user signs in (or the app restarts
+      // with an existing session, which emits an initialSession event).
+      if (!kIsWeb &&
+          authState.session != null &&
+          (authState.event == AuthChangeEvent.signedIn ||
+              authState.event == AuthChangeEvent.initialSession ||
+              authState.event == AuthChangeEvent.tokenRefreshed)) {
+        PushNotificationService.initialize();
+      }
+      notifyListeners();
+    });
   }
 
   void dispose() {
@@ -68,8 +81,10 @@ GoRouter router(Ref ref) {
       GoRoute(path: '/onboarding', pageBuilder: (_, __) => _fadePage(const OnboardingScreen())),
       GoRoute(
         path: '/scores/:fixtureId',
-        pageBuilder: (_, state) =>
-            _fadePage(FixtureDetailScreen(fixtureId: state.pathParameters['fixtureId']!)),
+        pageBuilder: (_, state) {
+          final id = state.pathParameters['fixtureId']!;
+          return _fadePage(FixtureDetailScreen(key: ValueKey(id), fixtureId: id));
+        },
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => AppShell(shell: shell),
